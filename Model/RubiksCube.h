@@ -1,5 +1,8 @@
 #include "bits/stdc++.h"
 
+#ifndef RUBIKS_CUBE_SOLVER_RUBIKSCUBE_H
+#define RUBIKS_CUBE_SOLVER_RUBIKSCUBE_H
+
 using namespace std;
 
 class RubiksCube {
@@ -7,19 +10,19 @@ class RubiksCube {
         enum class FACE {
             UP,
             LEFT,
-            RIGHT,
-            DOWN,
             FRONT,
-            BACK
+            RIGHT,
+            BACK,
+            DOWN
         };
 
         enum class COLOR {
-            RED,
-            GREEN,
-            YELLOW,
             WHITE,
+            GREEN,
+            RED,
             BLUE,
-            ORANGE
+            ORANGE,
+            YELLOW
         };
 
         enum class MOVE {
@@ -36,6 +39,9 @@ class RubiksCube {
 
         // returns the first letter of the color (used for printing)
         static char getColorLetter(COLOR color);
+
+        // returns the move in string format
+        static string getMove(MOVE ind);
 
         // returns if the rubiks cube is solved or not.
         virtual bool isSolved() const = 0;
@@ -91,3 +97,5 @@ class RubiksCube {
         virtual RubiksCube &r2() = 0;
 
 };
+
+#endif
