@@ -1,5 +1,5 @@
-SRC = main.cpp
+SRC = main.cpp Model/RubiksCube.cpp
 
 start:
-	g++ $(SRC) -o main.exe
+	g++ -Wall $(SRC) -o main.exe
 	.\main.exe
