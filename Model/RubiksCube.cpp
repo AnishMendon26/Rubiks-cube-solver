@@ -125,7 +125,7 @@ vector<RubiksCube::MOVE> RubiksCube::randomShuffleCube(unsigned int times) {
 }
 
 void RubiksCube::print() const{
-    cout<<"Rubik's cubs: \n\n";
+    cout<<"Rubik's cube: \n\n";
 
     for(int row = 0; row < 3; row++){
         for(int i = 0; i < 7; i++) cout<<" ";
