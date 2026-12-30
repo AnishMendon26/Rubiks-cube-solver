@@ -1,5 +1,8 @@
 #include "RubiksCube.h"
 
+#ifndef RUBIKS_CUBE_SOLVER_RUBIKSCUBE3DARRAY_H
+#define RUBIKS_CUBE_SOLVER_RUBIKSCUBE3DARRAY_H
+
 class RubiksCube3dArray: public RubiksCube {
     private:
 
@@ -262,3 +265,5 @@ struct Hash3d {
         return hash<string>()(str);
     }
 };
+
+#endif
