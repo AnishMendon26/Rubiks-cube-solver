@@ -250,6 +250,11 @@ class RubiksCube3dArray: public RubiksCube {
             }
             return *this;
         }
+
+        void setColor(FACE face, int row, int col, COLOR color) override {
+            cube[int(face)][row][col] = getColorLetter(color);
+        }
+
 };
 
 struct Hash3d {

@@ -246,6 +246,10 @@ class RubiksCube1dArray:RubiksCube {
             }
             return *this;
         }
+
+        void setColor(FACE face, int row, int col, COLOR color) override {
+            cube[getIndex((int)face, (int)row, (int)col)] = getColorLetter(color);
+        }
 };
 
 struct Hash1d {

@@ -22,7 +22,8 @@ class RubiksCube {
             RED,
             BLUE,
             ORANGE,
-            YELLOW
+            YELLOW,
+            UNKNOWN
         };
 
         enum class MOVE {
@@ -102,6 +103,7 @@ class RubiksCube {
 
         uint8_t getCornerOrientation(uint8_t ind) const;
 
+        virtual void setColor(FACE face, int row, int col, COLOR color) = 0;
 };
 
 #endif

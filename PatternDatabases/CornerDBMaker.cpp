@@ -20,7 +20,6 @@ bool CornerDBMaker::bfsAndStore() {
     while (!q.empty()) {
         int n = q.size();
         curr_depth++;
-        if (curr_depth == 9) break;
         cout << "Depth " << curr_depth << ": expanding " << n << " nodes" << endl;
         for (int counter = 0; counter < n; counter++) {
             RubiksCube3dArray node = q.front();

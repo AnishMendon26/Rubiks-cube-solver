@@ -1,12 +1,15 @@
 #include <bits/stdc++.h>
 #include "Model/RubiksCube3dArray.cpp"
-#include "Solver/DFSSolver.h"
-#include "Solver/BFSSolver.h"
-#include "Solver/IDDFSSolver.h"
+// #include "Solver/DFSSolver.h"
+// #include "Solver/BFSSolver.h"
+// #include "Solver/IDDFSSolver.h"
 #include "PatternDatabases/CornerDBMaker.h"
 #include "Solver/IDAstarSolver.h"
+#include <opencv2/opencv.hpp>
+#include "Scanner/CubeScanner.h"
 
 using namespace std;
+using namespace cv;
 
 int main()
 {
@@ -62,22 +65,41 @@ int main()
 
     // --CornerDBMaker and idastar testing----------------------------------------------------------------
     
-    string fileName = "C:\\Users\\anish\\Projects\\Rubiks cube solver\\Databases\\cornerDepth5V1.txt";
+    // string fileName = "C:\\Users\\anish\\Projects\\Rubiks cube solver\\Databases\\cornerDepth5V1.txt";
     
     // CornerDBMaker dbMaker(fileName, 0x99);
     // dbMaker.bfsAndStore();
 
+    // RubiksCube3dArray cube;
+    // auto shuffleMoves = cube.randomShuffleCube(13);
+    // cube.print();
+    // for (auto move: shuffleMoves) cout << cube.getMove(move) << " ";
+    // cout << "\n";
+
+    // IDAstarSolver<RubiksCube3dArray, Hash3d> idaStarSolver(cube, fileName);
+    // auto moves = idaStarSolver.solve();
+
+    // idaStarSolver.rubiksCube.print();
+    // for (auto move: moves) cout << cube.getMove(move) << " ";
+    // cout << "\n";
+
+    // ---Cube scanner testing --------------------------------------------------------------------------
+
+    string fileName = "C:\\Users\\anish\\Projects\\Rubiks cube solver\\Databases\\cornerDepth5V1.txt";
+
+    CubeScanner scanner(0);
     RubiksCube3dArray cube;
-    auto shuffleMoves = cube.randomShuffleCube(13);
+    scanner.scan(cube);
     cube.print();
-    for (auto move: shuffleMoves) cout << cube.getMove(move) << " ";
+
+    IDAstarSolver<RubiksCube3dArray, Hash3d> idAstarSolver(cube, fileName);
+    cout << "Solving..." << endl;
+    auto solve_moves = idAstarSolver.solve();
+    cout << "Done: " << solve_moves.size() << " moves" << endl;
+
+    for (auto move: solve_moves) cout << cube.getMove(move) << " ";
     cout << "\n";
-
-    IDAstarSolver<RubiksCube3dArray, Hash3d> idaStarSolver(cube, fileName);
-    auto moves = idaStarSolver.solve();
-
-    idaStarSolver.rubiksCube.print();
-    for (auto move: moves) cout << cube.getMove(move) << " ";
-    cout << "\n";
-
+    idAstarSolver.rubiksCube.print();
+    
+    return 0;
 }
