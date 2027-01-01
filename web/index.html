@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rubik's Cube Solver</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        background: #14161c;
+        color: #eee;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+      }
+      #view {
+        width: 100%;
+        max-width: 600px;
+        height: 55vh;
+        margin: auto;
+      }
+      input,
+      button,
+      select {
+        font-size: 15px;
+        padding: 8px 12px;
+        margin: 4px;
+        border-radius: 6px;
+        border: 1px solid #444;
+        background: #222631;
+        color: #eee;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #s {
+        width: min(360px, 85%);
+      }
+      #moves span {
+        display: inline-block;
+        padding: 4px 8px;
+        margin: 2px;
+        border-radius: 4px;
+        background: #222631;
+      }
+      #moves span.done {
+        background: #2f6f4f;
+      }
+      #cam {
+        position: relative;
+        display: inline-block;
+        max-width: 100%;
+      }
+      video {
+        width: 480px;
+        max-width: 100%;
+        display: block;
+        border-radius: 8px;
+      }
+      #grid {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        height: 60%;
+        aspect-ratio: 1;
+        display: grid;
+        grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+      }
+      #grid div {
+        border: 2px solid #fff;
+      }
+      #net {
+        display: grid;
+        grid-template-columns: repeat(12, 22px);
+        grid-auto-rows: 22px;
+        gap: 2px;
+        justify-content: center;
+        margin: 10px;
+      }
+      #net div {
+        border-radius: 3px;
+        cursor: pointer;
+        background: #333;
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <h2>Rubik's Cube Solver</h2>
+    <div id="cam">
+      <video id="video" autoplay playsinline muted></video>
+      <div id="grid"></div>
+    </div>
+    <p id="hint"></p>
+    <div>
+      <button id="capture">Capture (Space)</button>
+      <button id="redo">Redo last face</button>
+      <button id="rescan">Start over</button>
+      <button id="solve">Solve</button>
+    </div>
+    <div id="net"></div>
+    <div id="view"></div>
+    <div>
+      <button id="back">◀ Step</button>
+      <button id="play">Play</button>
+      <button id="next">Step ▶</button>
+      <select id="speed">
+        <option value="600">Slow</option>
+        <option value="300" selected>Normal</option>
+        <option value="130">Fast</option>
+      </select>
+    </div>
+    <p id="status">Scan all six faces. Click any wrong square to correct it.</p>
+    <div id="moves"></div>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+      const $ = (id) => document.getElementById(id);
+      const box = $("view");
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+      camera.position.set(5, 5, 7);
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+      });
+      renderer.setPixelRatio(devicePixelRatio);
+      box.appendChild(renderer.domElement);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enablePan = false;
+
+      function resize() {
+        renderer.setSize(box.clientWidth, box.clientHeight);
+        camera.aspect = box.clientWidth / box.clientHeight;
+        camera.updateProjectionMatrix();
+      }
+      addEventListener("resize", resize);
+      resize();
+
+      // Face order used by three.js boxes: +x, -x, +y, -y, +z, -z
+      // Right blue, Left green, Up white, Down yellow, Front red, Back orange
+      const colors = [
+        0x0051ba, 0x009e60, 0xffffff, 0xffd500, 0xc41e3a, 0xff7a00,
+      ];
+      let cubies = [];
+
+      // Sticker order: faces U, L, F, R, B, D, each read row by row
+      const geo = [
+        (r, c) => [
+          [c - 1, 1, r - 1],
+          [0, 1, 0],
+        ],
+        (r, c) => [
+          [-1, 1 - r, c - 1],
+          [-1, 0, 0],
+        ],
+        (r, c) => [
+          [c - 1, 1 - r, 1],
+          [0, 0, 1],
+        ],
+        (r, c) => [
+          [1, 1 - r, 1 - c],
+          [1, 0, 0],
+        ],
+        (r, c) => [
+          [1 - c, 1 - r, -1],
+          [0, 0, -1],
+        ],
+        (r, c) => [
+          [c - 1, -1, 1 - r],
+          [0, -1, 0],
+        ],
+      ];
+      const keys = geo.flatMap((g) =>
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => g(Math.floor(i / 3), i % 3)),
+      );
+      const letters = "WGRBOY"; // centre colour of U, L, F, R, B, D
+      const hex = {
+        W: 0xffffff,
+        G: 0x009e60,
+        R: 0xc41e3a,
+        B: 0x0051ba,
+        O: 0xff7a00,
+        Y: 0xffd500,
+      };
+      const css = (l) => "#" + hex[l].toString(16).padStart(6, "0");
+      const matIndex = (n) =>
+        n[0]
+          ? n[0] > 0
+            ? 0
+            : 1
+          : n[1]
+            ? n[1] > 0
+              ? 2
+              : 3
+            : n[2] > 0
+              ? 4
+              : 5;
+
+      // Returns an error message if the colours cannot come from a real cube
+      function check(state) {
+        for (const l of letters)
+          if (state.filter((x) => x === l).length !== 9)
+            return "Each colour must appear exactly 9 times.";
+
+        const centre = (n) =>
+          letters[
+            [0, 1, 2, 3, 4, 5].find(
+              (f) => String(keys[f * 9 + 4][1]) === String(n),
+            )
+          ];
+        const spots = {};
+        keys.forEach(([p, n], i) => (spots[p] ||= []).push({ n, i }));
+        const det = ([a, b, c]) =>
+          a.n[0] * (b.n[1] * c.n[2] - b.n[2] * c.n[1]) -
+          a.n[1] * (b.n[0] * c.n[2] - b.n[2] * c.n[0]) +
+          a.n[2] * (b.n[0] * c.n[1] - b.n[1] * c.n[0]);
+
+        for (const size of [3, 2]) {
+          const list = Object.values(spots).filter((s) => s.length === size);
+          list.forEach((s) => {
+            s.sort(
+              (a, b) =>
+                Math.abs(b.n[1]) - Math.abs(a.n[1]) ||
+                Math.abs(b.n[2]) - Math.abs(a.n[2]),
+            );
+            if (size === 3 && det(s) > 0) [s[1], s[2]] = [s[2], s[1]];
+          });
+          const home = list.map((s) => s.map((x) => centre(x.n)).join(""));
+          let twist = 0;
+          const perm = list.map((s) => {
+            const seen = s.map((x) => state[x.i]).join("");
+            for (let k = 0; k < size; k++) {
+              const found = home.indexOf(seen.slice(k) + seen.slice(0, k));
+              if (found >= 0) {
+                twist += k;
+                return found;
+              }
+            }
+            return -1;
+          });
+          if (perm.includes(-1) || new Set(perm).size !== list.length)
+            return "Some pieces are impossible. Check the colours and how each face was held.";
+          if (twist % size)
+            return size === 3
+              ? "A corner looks twisted. Check the colours."
+              : "An edge looks flipped. Check the colours.";
+          let swaps = 0;
+          const p = [...perm];
+          for (let i = 0; i < p.length; i++)
+            while (p[i] !== i) {
+              const j = p[i];
+              [p[i], p[j]] = [p[j], p[i]];
+              swaps++;
+            }
+          if (size === 3) spots.parity = swaps % 2;
+          else if (swaps % 2 !== spots.parity)
+            return "Two pieces look swapped. Check the colours.";
+        }
+        return "";
+      }
+
+      function buildCube(state) {
+        cubies.forEach((c) => scene.remove(c));
+        cubies = [];
+        const geo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+        for (let x = -1; x <= 1; x++)
+          for (let y = -1; y <= 1; y++)
+            for (let z = -1; z <= 1; z++) {
+              const outer = [
+                x === 1,
+                x === -1,
+                y === 1,
+                y === -1,
+                z === 1,
+                z === -1,
+              ];
+              const mats = outer.map(
+                (o, i) =>
+                  new THREE.MeshBasicMaterial({
+                    color: o ? colors[i] : 0x111111,
+                  }),
+              );
+              const c = new THREE.Mesh(geo, mats);
+              c.position.set(x, y, z);
+              c.add(
+                new THREE.LineSegments(
+                  new THREE.EdgesGeometry(geo),
+                  new THREE.LineBasicMaterial({ color: 0x000000 }),
+                ),
+              );
+              scene.add(c);
+              cubies.push(c);
+            }
+        if (state)
+          keys.forEach(([p, n], i) => {
+            const c = cubies.find(
+              (q) =>
+                q.position.x === p[0] &&
+                q.position.y === p[1] &&
+                q.position.z === p[2],
+            );
+            c.material[matIndex(n)].color.setHex(hex[state[i]]);
+          });
+      }
+
+      const faces = {
+        R: ["x", 1],
+        L: ["x", -1],
+        U: ["y", 1],
+        D: ["y", -1],
+        F: ["z", 1],
+        B: ["z", -1],
+      };
+
+      function turn(move, ms) {
+        const [axis, side] = faces[move[0]];
+        const quarters = move.endsWith("2") ? 2 : move.endsWith("'") ? -1 : 1;
+        const angle = (-side * quarters * Math.PI) / 2; // clockwise seen from that face
+        const pivot = new THREE.Group();
+        scene.add(pivot);
+        const layer = cubies.filter(
+          (c) => Math.round(c.position[axis]) === side,
+        );
+        layer.forEach((c) => pivot.attach(c));
+
+        const finish = () => {
+          pivot.rotation[axis] = angle;
+          pivot.updateMatrixWorld();
+          layer.forEach((c) => {
+            scene.attach(c);
+            c.position.round();
+          });
+          scene.remove(pivot);
+        };
+        if (!ms) {
+          finish();
+          return Promise.resolve();
+        }
+
+        return new Promise((resolve) => {
+          const start = performance.now();
+          (function step(now) {
+            const t = Math.min(Math.max((now - start) / ms, 0), 1);
+            pivot.rotation[axis] = angle * t;
+            if (t < 1) requestAnimationFrame(step);
+            else {
+              finish();
+              resolve();
+            }
+          })(start);
+        });
+      }
+
+      const inverse = (m) =>
+        m.endsWith("2") ? m : m.endsWith("'") ? m[0] : m + "'";
+      const valid = (m) => /^[RLUDFB](2|')?$/.test(m);
+
+      let solution = [],
+        index = 0,
+        busy = false,
+        playing = false,
+        solving = false;
+
+      function refresh() {
+        $("moves").replaceChildren(
+          ...solution.map((m, i) => {
+            const el = document.createElement("span");
+            el.textContent = m;
+            if (i < index) el.className = "done";
+            return el;
+          }),
+        );
+        $("play").textContent = playing ? "Pause" : "Play";
+        $("play").disabled = !playing && index >= solution.length;
+        $("next").disabled = playing || index >= solution.length;
+        $("back").disabled = playing || index === 0;
+        $("solve").disabled = solving || playing || !scanned;
+      }
+
+      async function step(dir) {
+        if (busy) return;
+        if (dir > 0 && index >= solution.length) return;
+        if (dir < 0 && index === 0) return;
+        busy = true;
+        const move = dir > 0 ? solution[index] : inverse(solution[index - 1]);
+        await turn(move, Number($("speed").value));
+        index += dir;
+        busy = false;
+        refresh();
+      }
+
+      async function play() {
+        if (playing) {
+          playing = false;
+          refresh();
+          return;
+        }
+        playing = true;
+        refresh();
+        while (playing && index < solution.length) {
+          await step(1);
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        playing = false;
+        refresh();
+      }
+
+      const prompts = [
+        "WHITE centre facing the camera, ORANGE on top",
+        "GREEN centre facing the camera, WHITE on top",
+        "RED centre facing the camera, WHITE on top",
+        "BLUE centre facing the camera, WHITE on top",
+        "ORANGE centre facing the camera, WHITE on top",
+        "YELLOW centre facing the camera, RED on top",
+      ];
+      let samples = [],
+        scanned = null;
+      for (let i = 0; i < 9; i++)
+        $("grid").appendChild(document.createElement("div"));
+
+      navigator.mediaDevices
+        .getUserMedia({ video: { width: 640, height: 480 } })
+        .then((stream) => ($("video").srcObject = stream))
+        .catch(
+          (e) =>
+            ($("status").textContent = "Camera not available: " + e.message),
+        );
+
+      function lab([r, g, b]) {
+        const lin = (v) =>
+          (v /= 255) > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92;
+        [r, g, b] = [lin(r), lin(g), lin(b)];
+        const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+        const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+        const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+        return [(116 * y - 16) * 0.5, 500 * (x - y), 200 * (y - z)]; // brightness counts less
+      }
+
+      // Match every sticker to the closest scanned centre, at most 9 per colour
+      function classify() {
+        const labs = samples.flat().map(lab);
+        const state = Array(54),
+          count = Array(6).fill(1),
+          pairs = [];
+        for (let f = 0; f < 6; f++) state[f * 9 + 4] = letters[f];
+        labs.forEach((c, i) => {
+          if (i % 9 === 4) return;
+          for (let f = 0; f < 6; f++) {
+            const ref = labs[f * 9 + 4];
+            pairs.push([
+              Math.hypot(c[0] - ref[0], c[1] - ref[1], c[2] - ref[2]),
+              i,
+              f,
+            ]);
+          }
+        });
+        pairs.sort((a, b) => a[0] - b[0]);
+        for (const [, i, f] of pairs)
+          if (!state[i] && count[f] < 9) {
+            state[i] = letters[f];
+            count[f]++;
+          }
+        return state;
+      }
+
+      function drawNet() {
+        const origin = [
+          [0, 3],
+          [3, 0],
+          [3, 3],
+          [3, 6],
+          [3, 9],
+          [6, 3],
+        ];
+        $("net").replaceChildren(
+          ...keys.map((_, i) => {
+            const f = Math.floor(i / 9),
+              r = Math.floor((i % 9) / 3),
+              c = i % 3;
+            const el = document.createElement("div");
+            el.style.gridRow = origin[f][0] + r + 1;
+            el.style.gridColumn = origin[f][1] + c + 1;
+            if (scanned) el.style.background = css(scanned[i]);
+            else if (samples[f])
+              el.style.background = "rgb(" + samples[f][i % 9] + ")";
+            el.onclick = () => {
+              if (!scanned || i % 9 === 4 || solving || playing) return;
+              scanned[i] = letters[(letters.indexOf(scanned[i]) + 1) % 6];
+              update();
+            };
+            return el;
+          }),
+        );
+      }
+
+      function update() {
+        solution = [];
+        index = 0;
+        buildCube(scanned);
+        drawNet();
+        $("hint").textContent =
+          samples.length < 6
+            ? "Face " +
+              (samples.length + 1) +
+              " of 6: " +
+              prompts[samples.length]
+            : "All faces scanned.";
+        $("capture").disabled = samples.length >= 6;
+        $("status").textContent = scanned
+          ? check(scanned) || "Looks valid. Press Solve."
+          : "Fill the grid with one face, then capture.";
+        refresh();
+      }
+
+      function capture() {
+        const v = $("video");
+        if (solving || playing || samples.length >= 6 || !v.videoWidth) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = v.videoWidth;
+        canvas.height = v.videoHeight;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(v, 0, 0);
+        const cell = v.videoHeight * 0.2; // grid is 60% of the video height
+        const x0 = v.videoWidth / 2 - 1.5 * cell,
+          y0 = v.videoHeight / 2 - 1.5 * cell;
+        const face = [];
+        for (let r = 0; r < 3; r++)
+          for (let c = 0; c < 3; c++) {
+            const d = ctx.getImageData(
+              x0 + (c + 0.35) * cell,
+              y0 + (r + 0.35) * cell,
+              cell * 0.3,
+              cell * 0.3,
+            ).data;
+            face.push(
+              [0, 1, 2].map((k) => {
+                const values = [];
+                for (let i = k; i < d.length; i += 4) values.push(d[i]);
+                return values.sort((a, b) => a - b)[values.length >> 1];
+              }),
+            );
+          }
+        samples.push(face);
+        if (samples.length === 6) scanned = classify();
+        update();
+      }
+
+      $("capture").onclick = capture;
+      $("redo").onclick = () => {
+        if (solving || playing) return;
+        samples.pop();
+        scanned = null;
+        update();
+      };
+      $("rescan").onclick = () => {
+        if (solving || playing) return;
+        samples = [];
+        scanned = null;
+        update();
+      };
+      addEventListener("keydown", (e) => {
+        if (e.code === "Space") {
+          e.preventDefault();
+          if (!e.repeat) capture();
+        }
+      });
+
+      $("solve").onclick = async () => {
+        if (busy || solving || !scanned) return;
+        const problem = check(scanned);
+        if (problem) {
+          $("status").textContent = problem;
+          return;
+        }
+
+        solving = true;
+        solution = [];
+        index = 0;
+        buildCube(scanned);
+        refresh();
+        $("status").textContent =
+          "Solving... long scrambles can take a very long time.";
+
+        try {
+          const res = await fetch("/solvestate?state=" + scanned.join(""));
+          if (!res.ok) throw new Error("server error " + res.status);
+          const text = (await res.text()).trim();
+          const moves = text.split(/\s+/);
+          if (moves.every(valid)) {
+            solution = moves;
+            $("status").textContent =
+              "Solution: " + moves.length + " moves. Press Play.";
+          } else {
+            $("status").textContent = text;
+          }
+        } catch (e) {
+          $("status").textContent =
+            "Could not reach the solver (" +
+            e.message +
+            "). Is server.exe running?";
+        }
+        solving = false;
+        refresh();
+      };
+
+      $("play").onclick = play;
+      $("next").onclick = () => step(1);
+      $("back").onclick = () => step(-1);
+
+      update();
+      renderer.setAnimationLoop(() => {
+        controls.update();
+        renderer.render(scene, camera);
+      });
+    </script>
+  </body>
+</html>
