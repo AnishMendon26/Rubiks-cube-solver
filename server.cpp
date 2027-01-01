@@ -54,7 +54,8 @@ int main() {
         res.set_content(!out.empty() ? out : cube.isSolved() ? "Already solved" : "No solution found", "text/plain");
     });
 
-    cout << "Open http://localhost:8080" << endl;
     const char *p = getenv("PORT");
-    app.listen("0.0.0.0", p ? stoi(p) : 8080);
+    int port = p ? stoi(p) : 8080;
+    cout << "Server running on port " << port << endl;
+    app.listen("0.0.0.0", port);
 }
