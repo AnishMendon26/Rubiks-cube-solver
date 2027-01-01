@@ -55,5 +55,6 @@ int main() {
     });
 
     cout << "Open http://localhost:8080" << endl;
-    app.listen("127.0.0.1", 8080);
+    const char *p = getenv("PORT");
+    app.listen("0.0.0.0", p ? stoi(p) : 8080);
 }
